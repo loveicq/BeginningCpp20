@@ -1045,3 +1045,73 @@
         ---
 
 - 派生类的析构函数是静态解析而不是动态解析的，如上例的最后面六个对象都调用了基类析构函数
+
+**虚析构函数**  
+
+- 要在派生类中实现虚析构函数，只需要在**基类的析构函数**声明中添加关键字`virual`，这样析构函数就在运行期间选择
+- 在声明虚基类的析构函数之后，所有派生类的析构函数就自动成为虚析构函数
+    - 案例Ex15_07，修改Box类的析构函数定义添加关键字virual
+
+        ```cpp
+        export class Box
+        {
+        public:
+            Box() : Box{1.0, 1.0, 1.0} {}
+            Box(double l, double w, double h) : m_length{l}, m_width{w}, m_height{h} {}
+
+            virtual ~Box()
+            {
+                std::cout << "Box destructor called" << std::endl;
+            }
+            //Remainder of the Box class as before...
+        };
+        ```
+
+    - 修改后的程序运行结果如下：
+
+        ```cpp
+        Box destructor called
+        Box destructor called
+        Carton destructor called
+        Box destructor called
+        Box destructor called
+        Box destructor called
+        ToughPack destructor called
+        Box destructor called
+        Box usable volume is 24000
+        Box usable volume is 24000
+        Box usable volume is 24000
+
+        Box usable volume is 24000
+        Box usable volume is 22722.4
+        Box usable volume is 20400
+        Box destructor called
+        Carton destructor called
+        Box destructor called
+        ToughPack destructor called
+        Box destructor called
+        Box destructor called
+        Box destructor called
+        Box destructor called
+        ```
+
+    - 以上输出结果共16次析构函数调用过程如下：
+
+        | 次数 | 析构内容 | 来源 |
+        | :--: | :------- | :--- |
+        | 1 | `Box destructor` | 第10行 `push_back` 的临时 `Box` |
+        | 2 | `Box destructor` | 第11行 `push_back` 扩容 → 旧位置 Box 析构 |
+        | 3 | `Carton destructor` | 第11行 `push_back` 的临时 `Carton` |
+        | 4 | `Box destructor` | 临时 `Carton` 的基类 `Box` |
+        | 5 | `Box destructor` | 第12行 `push_back` 扩容 → 旧位置 Box#1 析构 |
+        | 6 | `Box destructor` | 第12行 `push_back` 扩容 → 旧位置 Box#2 析构 |
+        | 7 | `ToughPack destructor` | 第12行 `push_back` 的临时 `ToughPack` |
+        | 8 | `Box destructor` | 临时 `ToughPack` 的基类 `Box` |
+        | 9 | `Box destructor` | 第二组 vector 析构 → `unique_ptr` 管的 `Box` |
+        | 10 | `Carton destructor` | 第二组 vector 析构 → `unique_ptr` 管的 `Carton` |
+        | 11 | `Box destructor` | `Carton` 的基类 `Box` |
+        | 12 | `ToughPack destructor` | 第二组 vector 析构 → `unique_ptr` 管的 `ToughPack` |
+        | 13 | `Box destructor` | `ToughPack` 的基类 `Box` |
+        | 14 | `Box destructor` | 第一组 vector 析构 → Box#1 |
+        | 15 | `Box destructor` | 第一组 vector 析构 → Box#2（被切割） |
+        | 16 | `Box destructor` | 第一组 vector 析构 → Box#3（被切割） |

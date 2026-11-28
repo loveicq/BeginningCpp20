@@ -8,7 +8,7 @@ int main()
 {
     std::vector<Box> boxes;
     boxes.push_back(Box{20.0, 30.0, 40.0});
-    boxes.push_back(Carton{20.0, 30.0, 40.0});
+    boxes.push_back(Carton{20.0, 30.0, 40.0,"plastic"});
     boxes.push_back(ToughPack{20.0, 30.0, 40.0});
 
     for (const auto& box : boxes)

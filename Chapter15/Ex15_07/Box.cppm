@@ -9,7 +9,7 @@ public:
     Box() : Box{1.0, 1.0, 1.0} {}
     Box(double l, double w, double h) : m_length{l}, m_width{w}, m_height{h} {}
 
-    ~Box()
+    virtual ~Box()
     {
         std::cout << "Box destructor called" << std::endl;
     }
