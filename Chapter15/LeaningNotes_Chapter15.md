@@ -1121,9 +1121,170 @@
 ### 15.1.8 在指针和类对象之间转换
 
 - 可以把派生类的指针转换为基类指针，基类指针可以是直接基类指针，也可以是间接基类指针
-- 如果基类不能访问，或者是虚基类，就不允许进行强制转换
+- 强制转换是静态的，在编译时已确定。如果基类不能访问(如private)，或者是虚基类，就不允许进行强制转换  
+    `Box* box {static_cast<Box*>(cerealPack)};`
 - 一般可以向上转换指针，如图15-4  
     ![图15-4 沿着类层次结构向上转换指针](../Images/image15_4.drawio.png)
 - 有时也可以向下转换指针，但强制转换是否可行取决于基类指针指向什么对象，如图15-5。  
     这种情况应使用`dynamic_cast<>()`运算符  
     ![图15-5 沿着类层次结构向下转换指针](../Images/image15_5.drawio.png)
+
+### 15.1.9 动态强制转换
+
+- 要指定动态强制转换，应使用`dynamic_cast<>()`关键字，这个运算符只能用于**多态**类类型的指针和引用，不能用于其他情形
+
+    - **1.动态强制转换指针**  
+        - 如图15-6所示  
+        ![图15-6 downcast和crosscast](../Images/image15_6.drawio.png)
+        - 沿着类层次结构向下转换`downcast`  
+        `Carton* carton {dynamic_cast<Carton*>(box)};`
+        - 跨类层次结构转换`crosscast`  
+        `FoodContainer* foodContainer {dynamic_cast<FoodContainer*>(box)};`  
+        - `dynamic_cast<>()`如果转换不成功，指针就会设置为nullptr，而不会如静态强制转换一样的“未定义”
+        - 基类指针只允许调用派生类的虚函数，而dynamic_cast<>()运算符可以调用非虚函数，nullptr->非虚成员函数  
+        会导致“未定义”的结果，需要判断为非nullptr再调用。如下例：
+
+            ```cpp
+            //假定surface()是Carton类的一个非虚成员函数
+            Carton* carton {dynamic_cast<Carton*>(box)}
+            if (carton)
+                carton->surace();
+            ```
+
+        - 不能用dynamic_cast<>()去除指针的const性质。如果确有必要，须先用const_cast<>()运算符转换为非const指针，但这经常会导致意外结果
+        - 不能过多地依赖动态强制转换，如果经常需要动态强制转换，也许需要重新思考类的设计
+        - 不能向下强制转换this指针，应该替换为使用多态性
+        - 一般来说，利用多态性可能需要将一个函数拆分成多个函数，然后重写其中的一些函数，这与“模板方法”设计模式相关
+
+    - **2.转换引用**
+        - 可以把dynamic_cast<>()运算符应用于函数中的引用参数，沿着类层次结构向下进行强制转换，生成另一个引用
+
+            ```cpp
+            double doThat(Box& box)
+            {
+                ...
+                Carton& carton {dynamic_cast<Carton&>(box)};
+                ...
+            }
+            ```
+
+        - 转换引用失败，函数的执行会停止，并抛出std::bad_cast类型的异常
+        - 盲目添加引用的动态强制转换有风险，可以将引用转换为指针，然后对指针应用强制转换，之后可以检查得到的指针是否为nullptr  
+            `if (Carton* carton {dynamic_cast<Carton*>(&box)}; carton != nullptr)`
+
+### 15.1.10 调用虚函数的基类版本
+
+使用类名加上作用域解析运算符的方法来调用虚函数的基类版本  
+    `double difference {box->Box::volume() - box->volume()};`
+    `double difference {carton.Box::volume() - carton.volume()};`
+
+### 15.1.11 在构造函数或析构函数中调用虚函数
+
+- 案例Ex15_08
+    - Ex15_08.cpp
+
+        ```cpp
+        //Ex15_08.cpp
+        import boxes;
+
+        int main()
+        {
+            ToughPack toughPack{1.0, 2.0, 3.0};
+            toughPack.showVolume();
+        }
+        ```
+
+    - Boxes.cppm
+
+        ```cpp
+        // Boxes.cppm
+        export module boxes;
+
+        export import :box;
+        export import :tough_pack;
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module boxes:box;
+
+        import <iostream>;
+
+        export class Box
+        {
+        public:
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height}
+            {
+                std::cout << "Box constructor called for a Box of volume " 
+                            << volume() << std::endl;
+            }
+
+            virtual ~Box()
+            {
+                std::cout << "Box destructor called for a Box of volume " 
+                            << volume() << std::endl;
+            }
+
+            virtual double volume() const { return m_length * m_width * m_height; }
+
+            void showVolume() const
+            {
+                std::cout << "The volume from inside Box::showVolume() is "
+                        << volume() << std::endl;
+            }
+
+        private:
+            double m_length, m_width, m_height;
+        };
+        ```
+
+    - ToughPack.cppm
+
+        ```cpp
+        // ToughPack.cppm
+        export module boxes:tough_pack;
+
+        import :box;
+        import <iostream>;
+
+        export class ToughPack : public Box
+        {
+        public:
+            ToughPack(double length, double width, double height)
+                : Box{length, width, height}
+            {
+                std::cout << "ToughPack constructor called for a Box of volume "
+                        << volume() << std::endl;
+            }
+
+            virtual ~ToughPack()
+            {
+                std::cout << "TouthPack destructor called for a Box of volume "
+                        << volume() << std::endl;
+            }
+
+            double volume() const override { return 0.85 * Box::volume(); }
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Box constructor called for a Box of volume 6 
+        ToughPack constructor called for a Box of volume 5.1  
+        The volume from inside Box::showVolume() is 5.1 
+        TouthPack destructor called for a Box of volume 5.1 
+        Box destructor called for a Box of volume 6
+        ```
+
+        ---
+
+- 上例说明子类对象调用了父类函数，因为子类重写了volume()，所以多态生效
+- 上例说明构造函数和析构函数中的虚函数调用总是静态解析的
+- 如果确实需要在初始化期间进行多态调用，应该在init()成员函数中实现，该函数常是虚函数，
+在完成对象的构造后调用。这称为初始化期间的动态绑定
