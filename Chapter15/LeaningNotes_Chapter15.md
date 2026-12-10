@@ -1295,3 +1295,486 @@
 这个指针指向一个为类创建的函数指针表，这个表通常称为`vtable`，它为类中的每个虚函数建立一个数据项，如图15-7所示  
     ![图15-7 多态性函数调用的工作原理](../Images/image15_7.drawio.png)
 - 唯一需要权衡虚函数表指针的开销是否物有所值的情况，是在需要管理对应类型的数百万个对象时，此时不使用虚函数可节省大量内存
+
+## 15.3 确定动态类型
+
+- typeid()运算符可确定对象的动态类型，与sizeof运算符用法类似。
+- typeid()返回一个std::type_info 对象，它的返回值可以通过`.name()`拿到人类可读的字符串。
+- typeid()运算符的操作数可以是表达式或类型。使用此运算符需要导入`<typeinfo>`标准库。
+- 案例Ex15_09
+    - Ex15_09.cpp
+
+        ```cpp
+        // Ex15_09.cpp
+        import boxes;
+        import <iostream>;
+        import <typeinfo>;
+
+        class NonPolyBase
+        {};
+        class NonPolyDerived : public NonPolyBase
+        {};
+
+        Box& getSomeBox();
+        NonPolyBase& getSomeNonPoly();
+
+        int main()
+        {
+            // 第1部分：typeid（）关于类型和==操作符
+            std::cout << "Type double has name " << typeid(double).name() << std::endl;
+            std::cout << "1 is " << (typeid(1) == typeid(int) ? "an int" : "no int") << std::endl;
+
+            // 第2部分：多态引用的typeid（）
+            Carton carton{1, 2, 3, "paperboard"};
+            Box& boxReference{carton};
+
+            std::cout << "Type of carton is " << typeid(carton).name() << std::endl;
+            std::cout << "Type of boxReference is " << typeid(boxReference).name() << std::endl;
+            std::cout << "These are " 
+                        << (typeid(carton) == typeid(boxReference) ? "" : "not ")
+                        << "equal" << std::endl;
+
+            // 第3部分：多态指针的typeid（）
+            Box* boxPointer{&carton};
+            std::cout << "Type of &carton is " << typeid(&carton).name() << std::endl;
+            std::cout << "Type of boxPointer is " << typeid(boxPointer).name() << std::endl;
+            std::cout << "Type of *boxPointer is " << typeid(*boxPointer).name() << std::endl;
+
+            // 第4部分：带有非多态类的typeid（）
+            NonPolyDerived derived;
+            NonPolyBase& baseRef{derived};
+
+            std::cout << "Type of baseRef is " << typeid(baseRef).name() << std::endl;
+
+            // 第5部分：关于表达式的typeid（）
+            const auto& type_info1{typeid(getSomeBox())};
+            const auto& type_info2{typeid(getSomeNonPoly())};
+            std::cout << "Type of getSomeBox() is " << type_info1.name() << std::endl;
+            std::cout << "Type of getSomeNonPoly() is " << type_info2.name() << std::endl;
+        }
+
+        Box& getSomeBox()
+        {
+            std::cout << "getSomeBox() called..." << std::endl;
+            static Carton carton{2, 3, 5, "duplex"};
+            return carton;
+        }
+
+        NonPolyBase& getSomeNonPoly()
+        {
+            std::cout << "getSomeNonPoly() Called..." << std::endl;
+            static NonPolyDerived derived;
+            return derived;
+        }
+        ``
+
+    - Boxes.cppm
+
+        ```cpp
+        //Boxes.cppm
+        export module boxes;
+
+        export import :box;
+        export import :carton;
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module boxes:box;
+
+        import <iostream>;
+
+        export class Box
+        {
+        public:
+            Box() : Box{1.0, 1.0, 1.0} {}
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height} {}
+            virtual ~Box() = default;
+
+            void showVolume() const
+            {
+                std::cout << "Box usable volume is " << volume() << std::endl;
+            }
+
+            virtual double volume() const
+            {
+                return m_length * m_width * m_height;
+            }
+
+        protected:
+            double m_length, m_width, m_height;
+        };
+        ```
+
+    - Carton.cppm
+
+        ```cpp
+        // Carton.cppm
+        export module boxes:carton;
+
+        import :box;
+        import <string>;
+        import <string_view>;
+        import <algorithm>;
+
+        export class Carton : public Box
+        {
+        public:
+            Carton(double length, double width, double height, std::string_view mat = "cardboard")
+                : Box{length, width, height}, m_material{mat} {}
+
+            double volume() const override
+            {
+                const double volume{(m_length - 0.5) * (m_width - 0.5) * (m_height - 0.5)};
+                return std::max(volume, 0.0);
+            }
+
+        private:
+            std::string m_material;
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+                Type double has name double
+                1 is an int
+                Type of carton is class Carton
+                Type of boxReference is class Carton
+                These are equal
+                Type of &carton is class Carton * __ptr64
+                Type of boxPointer is class Box * __ptr64
+                Type of *boxPointer is class Carton
+                Type of baseRef is class NonPolyBase
+                getSomeBox() called...
+                Type of getSomeBox() is class Carton
+                Type of getSomeNonPoly() is class NonPolyBase
+        ```
+
+        ---
+
+- 对多态类型（有 virtual 函数）的引用或解引用的指针 → typeid() 返回运行时真实类型
+- 其他一切情况 → typeid() 返回编译期静态类型
+- 只有当传递给typeid()作为操作数的表达式有多态类型时，才会被计算。如案例以下代码：  
+    `const auto& type_info2{typeid(getSomeNonPoly())};`不会调用getSomeNonPoly()，  
+    因为此函数不涉及多态
+- 建议不要在typeid()的操作数中包含函数调用
+
+## 15.4 纯虚函数 Pure virtual function
+
+- 在类声明中带有 = 0的虚函数。包含至少一个纯虚函数的类称为抽象类，抽象类不能被实例化。派生类必须覆盖其所有继承来的纯虚函数才能成为具体类。纯虚函数可以有函数体，这不会影响其纯虚性质
+- 纯虚函数的主要作用是允许函数的派生类版本进行多态性调用
+- 纯虚函数与声明虚函数语法相同，但在类的声明中要加上=0
+
+    ```cpp
+    class Shape
+    {
+    public:
+        Shape(const Point& position) : m_position {position}{}
+        virtual ~Shape()=default;
+
+        virtual double area() const = 0;
+        virtual void scale(double factor) = 0;
+        virtual void move(const Point& position) {m_positon = position;};
+
+    private:
+        Point m_position;
+    };
+    ```
+
+### 15.4.1 抽象类
+
+- 包含至少一个纯虚函数的类称为抽象类
+- 抽象类不能创建对象，不能按值传递给一个函数，也不能从函数返回抽象类对象
+- 抽象类的指针或引用可以用作参数或返回类型，这是派生类对象获得多态性行为所需的
+- 抽象类的构造函数是用于初始化其成员变量的，可以在派生类的构造函数中隐式调用，或者在其初妈化列表中调用。如果不用初始化成员变量，就可以没有显式构造函数（编译器会生成一个默认的构造函数）
+- 抽象类的构造函数不能调用纯虚函数，其结果是未定义的
+- 派生于抽象类的任何类都必须定义全部的纯虚函数，否则派生类也会成为一个抽象类
+- 案例Ex15_10
+    - Ex15_10.cpp
+
+        ```cpp
+        // Ex15_10.cpp
+        import boxes;
+        import <iostream>;
+
+        int main()
+        {
+            ToughPack hardcase{20.0, 30.0, 40.0};
+            Carton carton{20.0, 30.0, 40.0, "plastic"};
+
+            Box* pBox{&hardcase};
+            std::cout << "hardcase volume is " << pBox->volume() << std::endl;
+
+            pBox = &carton;
+            std::cout << "carton volume is " << pBox->volume() << std::endl;
+        }
+        ```
+
+    - Boxes.cppm
+
+        ```cpp
+        // Boxes.cppm
+        export module boxes;
+
+        export import :box;
+        export import :carton;
+        export import :tough_pack;
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module boxes:box;
+
+        export class Box
+        {
+        public:
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height} {}
+
+            virtual ~Box() = default;
+
+            virtual double volume() const = 0;
+
+        protected:
+            double m_length, m_width, m_height;
+        };
+
+        double Box::volume() const
+        {
+            return m_length * m_width * m_height;
+        }
+        ```
+
+    - Carton.cppm
+
+        ```cpp
+        // Carton.cppm
+        export module boxes:carton;
+
+        import :box;
+        import <string_view>;
+        import <string>;
+        import <algorithm>;
+
+        export class Carton : public Box
+        {
+        public:
+            Carton(double length, double width, double height, std::string_view mat = "cardboard")
+                : Box{length, width, height}, m_material{mat} {}
+
+            double volume() const override
+            {
+                const double volume{(m_length - 0.5) * (m_width - 0.5) * (m_height - 0.5)};
+                return std::max(volume, 0.0);
+            }
+
+        private:
+            std::string m_material;
+        };
+        ```
+
+    - ToughPack.cppm
+
+        ```cpp
+        // ToughPack.cppm
+        export module boxes:tough_pack;
+
+        import :box;
+
+        export class ToughPack : public Box
+        {
+        public:
+            using Box::Box;
+
+        protected:
+            double volume() const override
+            {
+                return 0.85 * Box::volume();
+            }
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        hardcase volume is 20400 
+        carton volume is 22722.4   
+        ```
+
+        ---
+
+### 15.4.2 用作接口的抽象类
+
+- 只包含纯虚函数，没有成员变量和其他函数的抽象类可以用于定义面向对象术语中所称的接口
+- 案例Ex15_11
+    - Ex15_11.cpp
+
+        ```cpp
+        // Ex15_11.cpp
+        import boxes;
+        import vessel;
+        import can;
+        import <vector>;
+        import <iostream>;
+
+        int main()
+        {
+            Box box{40, 30, 20};
+            Can can{10, 3};
+            Carton carton{40, 30, 20, "Plastic"};
+            ToughPack hardcase{40, 30, 20};
+
+            std::vector<const Vessel*> vessels{&box, &can, &carton, &hardcase};
+
+            for (const auto* vessel : vessels)
+                std::cout << "Volume is " << vessel->volume() << std::endl;
+        }
+        ```
+
+    - Vessel.cppm
+
+        ```cpp
+        // Vessel.cppm
+        export module vessel;
+
+        //容器类
+        export class Vessel
+        {
+        public:
+            virtual ~Vessel()             = default;
+            virtual double volume() const = 0;
+        };
+        ```
+
+    - Can.cppm
+
+        ```cpp
+        // Can.cppm
+        export module can;
+
+        import vessel;
+        import <numbers>;
+
+        export class Can : public Vessel
+        {
+        public:
+            Can(double diameter, double height)
+                : m_diameter{diameter}, m_height{height} {}
+
+            double volume() const override
+            {
+                return std::numbers::pi * m_diameter * m_diameter * m_height / 4;
+            }
+
+        private:
+            double m_diameter, m_height;
+        };
+        ```
+
+    - Boxes.cppm
+
+        ```cpp
+        // Boxes.cppm
+        export module boxes;
+
+        export import :box;
+        export import :carton;
+        export import :tough_pack;
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module boxes:box;
+
+        import vessel;
+
+        export class Box : public Vessel
+        {
+        public:
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height} {}
+
+            double volume() const override
+            {
+                return m_length * m_width * m_height;
+            }
+
+        protected:
+            double m_length, m_width, m_height;
+        };
+        ```
+
+    - Carton.cppm
+
+        ```cpp
+        // Carton.cppm
+        export module boxes:carton;
+
+        import :box;
+        import <string_view>;
+        import <string>;
+        import <algorithm>;
+
+        export class Carton : public Box
+        {
+        public:
+            Carton(double length, double width, double height, std::string_view mat = "cardboard")
+                : Box{length, width, height}, m_material{mat} {}
+
+            double volume() const override
+            {
+                const double volume{(m_length - 0.5) * (m_width - 0.5) * (m_height - 0.5)};
+                return std::max(volume, 0.0);
+            }
+
+        private:
+            std::string m_material;
+        };
+        ```
+
+    - ToughPack.cppm
+
+        ```cpp
+        //Toughpack.cppm
+        export module boxes:tough_pack;
+
+        import :box;
+
+        export class ToughPack:public Box
+        {
+            using Box::Box;
+
+            double volume()const override
+            {
+                return 0.85 * Box::volume();
+            }
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Volume is 24000 
+        Volume is 235.619 
+        Volume is 22722.4 
+        Volume is 20400 
+        ```
+
+        ---
+
+- 上面案例有一个三级的类层次结构，如图15-8所示  
+    ![图15-8 三级的类层次结构](../Images/image15_8.drawio.png)
