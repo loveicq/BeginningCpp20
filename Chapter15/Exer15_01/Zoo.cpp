@@ -3,8 +3,6 @@ module zoo;
 
 import animals;
 import <iostream>;
-import <string>;
-import <string_view>;
 
 Zoo::Zoo(const std::vector<AnimalPtr>& animals)
     : m_animals{animals} {}

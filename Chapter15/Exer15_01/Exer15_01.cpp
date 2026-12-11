@@ -59,7 +59,7 @@ int main()
     auto randomSheepWeight{createUniformPseudoRandomNumberGenerator(minSheepWt, maxSheepWt)};
     auto randomCowWeight{createUniformPseudoRandomNumberGenerator(minCowWt, maxCowWt)};
 
-    std::vector<AnimalPtr> animals;
+    // std::vector<AnimalPtr> animals;
     size_t numAnimals{};
     std::cout << "How many animals in the zoo? ";
     std::cin >> numAnimals;
