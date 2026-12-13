@@ -2275,6 +2275,578 @@
 3. 第3题
     - Exer15_03.cpp
 
-```cpp
+        ```cpp
+        // Exer15_03.cpp
+        /*************************第15章_练习_第3题************************\
+        对于第2题的要求，如果不在Sheep类中重写who()，是否还有其他方法来实现这些
+        要求？（提示：也许Aniaml::who()可以调用多态函数来获取某个动物的名称和
+        重量）。
+        \*****************************************************************/
+        import zoo;
+        import <random>;
+        import <functional>;
+        import <iostream>;
+        import <array>;
+        import <string_view>;
 
-```
+        auto createUniformPseudoRandomNumberGenerator(unsigned min, unsigned max)
+        {
+            std::random_device seeder;
+            std::default_random_engine generator{seeder()};
+            std::uniform_int_distribution distribution{min, max};
+            return std::bind(distribution, generator);
+        }
+
+        int main()
+        {
+            const size_t num_name_options{10};
+            using NameOptions = std::array<std::string_view, num_name_options>;
+
+            const NameOptions dogNames{
+                "Fido", "Rover", "Lassie", "Lambikins", "Poochy",
+                "Spit", "Gnasher", "Samuel", "Wellington", "Patch"};
+
+            const NameOptions sheepNames{
+                "Bozo", "Killer", "Tasty", "Pete", "Chops",
+                "Blackie", "Whitey", "Eric", "Sean", "Shep"};
+            const NameOptions cowNames{
+                "Dolly", "Daisy", "Shakey", "Amy", "Dilly",
+                "Dizzy", "Eleanor", "Zippy", "Zappy", "Happy"};
+
+            const unsigned minDogWt{1};
+            const unsigned maxDogWt{120};
+            const unsigned minSheepWt{80};
+            const unsigned maxSheepWt{150};
+            const unsigned minCowWt{800};
+            const unsigned maxCowWt{1500};
+
+            auto randomAnimalType{createUniformPseudoRandomNumberGenerator(0, 2)};
+            auto randomNameIndex{createUniformPseudoRandomNumberGenerator
+                                    (0, num_name_options - 1)};
+            auto randomDogWeight{createUniformPseudoRandomNumberGenerator(minDogWt, maxDogWt)};
+            auto randomSheepWeight{createUniformPseudoRandomNumberGenerator(minSheepWt, maxSheepWt)};
+            auto randomCowWeight{createUniformPseudoRandomNumberGenerator(minCowWt, maxCowWt)};
+
+            size_t numAnimals{}; // Number of animals to be created
+            std::cout << "How many animals in the zoo? ";
+            std::cin >> numAnimals;
+
+            Zoo zoo;
+
+            for (size_t i{}; i < numAnimals; ++i)
+            {
+                switch (randomAnimalType())
+                {
+                case 0:
+                    zoo.addAnimal(std::make_shared<Sheep>(sheepNames[randomNameIndex()], randomSheepWeight()));
+                    break;
+                case 1:
+                    zoo.addAnimal(std::make_shared<Dog>(dogNames[randomNameIndex()], randomDogWeight()));
+                    break;
+                case 2:
+                    zoo.addAnimal(std::make_shared<Cow>(cowNames[randomNameIndex()], randomCowWeight()));
+                    break;
+                }
+            }
+
+            zoo.showAnimals();
+        }
+        ```
+
+    - Animals.cppm
+
+        ```cpp
+        // Amimals.cppm
+        export module animals;
+
+        import <string>;
+        import <string_view>;
+
+        export class Animal
+        {
+        public:
+            Animal(std::string_view name, unsigned weight);
+
+            virtual ~Animal() = default;
+
+            virtual std::string who() const;
+            virtual std::string_view sound() const = 0;
+
+        protected:
+            virtual std::string getName() const { return m_name; }
+            virtual unsigned getWeight() const { return m_weight; }
+
+        private:
+            std::string m_name;
+            unsigned m_weight;
+        };
+
+        export class Sheep : public Animal
+        {
+        public:
+            Sheep(std::string_view name, unsigned weight);
+            Sheep(std::string_view name, unsigned weight, unsigned wool);
+
+            std::string_view sound() const override;
+
+        protected:
+            std::string getName() const override;
+            unsigned getWeight() const override;
+
+        private:
+            unsigned m_wool_weight;
+        };
+
+        export class Dog : public Animal
+        {
+        public:
+            using Animal::Animal;
+
+            std::string_view sound() const override;
+        };
+
+        export class Cow : public Animal
+        {
+        public:
+            using Animal::Animal;
+
+            std::string who() const override;
+            std::string_view sound() const override;
+        };
+        ```
+
+    - Animals.cpp
+
+        ```cpp
+        // Animals.cpp
+        module animals;
+
+        Animal::Animal(std::string_view name, unsigned weight)
+            : m_name(name), m_weight{weight} {}
+
+        std::string Animal::who() const
+        {
+            return "My name is " + m_name + ". My weight is " + std::to_string(m_weight) 
+                    + " lbs.";
+        }
+
+        Sheep::Sheep(std::string_view name, unsigned weight)
+            : Sheep{name, weight, static_cast<unsigned>(0.1 * weight)} {}
+
+        Sheep::Sheep(std::string_view name, unsigned weight, unsigned wool)
+            : Animal{name, weight}, m_wool_weight{wool} {}
+
+        std::string Sheep::getName() const
+        {
+            return "Woolly " + Animal::getName();
+        }
+
+        unsigned Sheep::getWeight() const
+        {
+            return Animal::getWeight() - m_wool_weight;
+        }
+
+        std::string_view Sheep::sound() const
+        {
+            return "Baaaa!!";
+        }
+
+        std::string_view Dog::sound() const
+        {
+            return "Woof woof!!";
+        }
+
+        std::string Cow::who() const
+        {
+            return "My name is " + getName() + ".";
+        }
+
+        std::string_view Cow::sound() const
+        {
+            return "Mooooo!!";
+        }
+        ```
+
+    - Zoo.cppm
+
+        ```cpp
+        // Zoo.cppm
+        export module zoo;
+
+        import <vector>;
+        import <memory>;
+        import animals;
+
+        export using AnimalPtr = std::shared_ptr<Animal>;
+
+        export class Zoo
+        {
+        public:
+            Zoo()          = default;
+            virtual ~Zoo() = default;
+
+            void addAnimal(AnimalPtr animal);
+            void showAnimals() const;
+
+        private:
+            std::vector<AnimalPtr> m_animals;
+        };
+        ```
+
+    - Zoo.cpp
+
+        ```cpp
+        // Zoo.cpp
+        module zoo;
+
+        import <iostream>;
+
+        void Zoo::addAnimal(AnimalPtr animal)
+        {
+            m_animals.push_back(animal);
+        }
+
+        void Zoo::showAnimals() const
+        {
+            for (const auto& animal : m_animals)
+                std::cout << animal->who() << ' ' << animal->sound() << std::endl;
+        }
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        How many animals in the zoo? 10 
+        My name is Dilly. Mooooo!! 
+        My name is Shakey. Mooooo!! 
+        My name is Samuel. My weight is 39 lbs. Woof woof!! 
+        My name is Poochy. My weight is 96 lbs. Woof woof!! 
+        My name is Tasty. My weight is 148 lbs. Baaaa!! 
+        My name is Lassie. My weight is 107 lbs. Woof woof!!
+        My name is Tasty. My weight is 114 lbs. Baaaa!!
+        My name is Tasty. My weight is 83 lbs. Baaaa!!
+        My name is Poochy. My weight is 65 lbs. Woof woof!!
+        My name is Shep. My weight is 108 lbs. Baaaa!!
+        ```
+
+        ---
+
+4. 第4题
+    - Exer15_04.cpp
+
+        ```cpp
+        // Exer15_04.cpp
+        /*************************第15章_练习_第4题************************\
+        为第2题或第3题创建的Zoo类添加一个函数herd()，使其返回一个vector<Sheep*>，
+        后者包含的指针指向Zoo中的所有Sheep。Sheep仍然是Zoo的一部分。为Sheep定义
+        一个函数shear()来剪掉羊毛。在正确调整了Sheep对象的weight成员后，该函数
+        返回羊毛的重量。修改第2题的程序，使其使用herd()聚集所有Sheep，收集这些
+        Sheep的全部羊毛，然后在Zoo中再次输出信息。
+        \*****************************************************************/
+
+        import zoo;
+        import <functional>;
+        import <random>;
+        import <array>;
+        import <vector>;
+        import <iostream>;
+
+        auto createUniformPseudoRandomNumberGenerator(unsigned min, unsigned max)
+        {
+            std::random_device seeder;
+            std::default_random_engine generator{seeder()};
+            std::uniform_int_distribution distribution{min, max};
+            return std::bind(distribution, generator);
+        }
+
+        int main()
+        {
+            const size_t num_name_options{10};
+            using NameOptions = std::array<std::string_view, num_name_options>;
+
+            const NameOptions dogNames{
+                "Fido", "Rover", "Lassie", "Lambikins", "Poochy",
+                "Spit", "Gnasher", "Samuel", "Wellington", "Patch"};
+
+            const NameOptions sheepNames{
+                "Bozo", "Killer", "Tasty", "Pete", "Chops",
+                "Blackie", "Whitey", "Eric", "Sean", "Shep"};
+            const NameOptions cowNames{
+                "Dolly", "Daisy", "Shakey", "Amy", "Dilly",
+                "Dizzy", "Eleanor", "Zippy", "Zappy", "Happy"};
+
+            const unsigned minDogWt{1};
+            const unsigned maxDogWt{120};
+            const unsigned minSheepWt{80};
+            const unsigned maxSheepWt{150};
+            const unsigned minCowWt{800};
+            const unsigned maxCowWt{1500};
+
+            auto randomAnimalType{createUniformPseudoRandomNumberGenerator(0, 2)};
+            auto randomNameIndex{createUniformPseudoRandomNumberGenerator
+                                    (0, num_name_options - 1)};
+            auto randomDogWeight{createUniformPseudoRandomNumberGenerator(minDogWt, maxDogWt)};
+            auto randomSheepWeight{createUniformPseudoRandomNumberGenerator(minSheepWt, maxSheepWt)};
+            auto randomCowWeight{createUniformPseudoRandomNumberGenerator(minCowWt, maxCowWt)};
+
+            std::vector<AnimalPtr> animals;
+            size_t numAnimals{};
+            std::cout << "How many animals in the zoo? ";
+            std::cin >> numAnimals;
+
+            Zoo zoo;
+
+            for (size_t i{}; i < numAnimals; ++i)
+            {
+                switch (randomAnimalType())
+                {
+                case 0:
+                    zoo.addAnimal(std::make_shared<Sheep>(sheepNames[randomNameIndex()], randomSheepWeight()));
+                    break;
+                case 1:
+                    zoo.addAnimal(std::make_shared<Dog>(dogNames[randomNameIndex()], randomDogWeight()));
+                    break;
+                case 2:
+                    zoo.addAnimal(std::make_shared<Cow>(cowNames[randomNameIndex()], randomCowWeight()));
+                    break;
+                }
+            }
+
+            zoo.showAnimals();
+
+            std::cout << "\nHerding and shearing all sheep..." << std::endl;
+            for (auto* sheep : zoo.herd())
+                sheep->shear();
+
+            zoo.showAnimals();
+        }
+        ```
+
+    - Animals.cppm
+
+        ```cpp
+        // Animals.cppm
+        export module animals;
+
+        import <string>;
+        import <string_view>;
+
+        export class Animal
+        {
+        public:
+            Animal(std::string_view name, unsigned weight);
+
+            virtual ~Animal() = default;
+
+            virtual std::string who() const;
+            virtual std::string_view sound() const = 0;
+
+        protected:
+            virtual std::string getName() const { return m_name; }
+            virtual unsigned getWeight() const { return m_weight; }
+            void setWeight(unsigned weight);
+
+        private:
+            std::string m_name;
+            unsigned m_weight;
+        };
+
+        export class Sheep : public Animal
+        {
+        public:
+            Sheep(std::string_view name, unsigned weight);
+            Sheep(std::string_view name, unsigned weight, unsigned wool);
+
+            std::string_view sound() const override;
+            std::string who() const override; // 教材少了这个函数，得出错误的结果
+            unsigned shear();
+
+        protected:
+            std::string getName() const override;
+            unsigned getWeight() const override;
+
+        private:
+            unsigned m_wool_weight;
+        };
+
+        export class Dog : public Animal
+        {
+            using Animal::Animal;
+            std::string_view sound() const override;
+        };
+
+        export class Cow : public Animal
+        {
+            using Animal::Animal;
+
+            std::string who() const override;
+            std::string_view sound() const override;
+        };
+        ```
+
+    - Animals.cpp
+
+        ```cpp
+        // Animals.cpp
+        module animals;
+
+        Animal::Animal(std::string_view name, unsigned weight)
+            : m_name{name}, m_weight{weight} {}
+
+        std::string Animal::who() const
+        {
+            return "My name is " + getName() + ". My weight is " 
+                        + std::to_string(getWeight()) + " lbs.";
+        }
+
+        void Animal::setWeight(unsigned weight)
+        {
+            m_weight = weight;
+        }
+
+        Sheep::Sheep(std::string_view name, unsigned weight)
+            : Sheep{name, weight, static_cast<unsigned>(0.1 * weight)} {}
+
+        Sheep::Sheep(std::string_view name, unsigned weight, unsigned wool)
+            : Animal{name, weight}, m_wool_weight{wool} {}
+
+        std::string Sheep::getName() const
+        {
+            return "Woolly " + Animal::getName();
+        }
+
+        unsigned Sheep::getWeight() const
+        {
+            return Animal::getWeight() - m_wool_weight;
+        }
+
+        unsigned Sheep::shear()
+        {
+            setWeight(getWeight());
+
+            const unsigned wool_weight{m_wool_weight};
+            m_wool_weight = 0;
+            return wool_weight;
+        }
+
+        std::string_view Sheep::sound() const
+        {
+            return "Baaaa!! [sheep]";
+        }
+
+        // 教材少了这个函数
+        std::string Sheep::who() const
+        {
+            return "My name is " + getName() + ". My weight is " 
+                    + std::to_string(Animal::getWeight()) + " lbs.";
+        }
+
+        std::string_view Dog::sound() const
+        {
+            return "Woof woff!! [dog]";
+        }
+
+        std::string Cow::who() const
+        {
+            return "My name is " + getName() + ".";
+        }
+
+        std::string_view Cow::sound() const
+        {
+            return "Mooooo!! [cow]";
+        }
+        ```
+
+    - Zoo.cppm
+
+        ```cpp
+        // Zoo.cppm
+        export module zoo;
+
+        import <memory>;
+        import <vector>;
+        import animals;
+
+        export using AnimalPtr = std::shared_ptr<Animal>;
+
+        export class Zoo
+        {
+        public:
+            Zoo()          = default;
+            virtual ~Zoo() = default;
+
+            void addAnimal(AnimalPtr naimal);
+            void showAnimals() const;
+
+            std::vector<Sheep*> herd() const;
+
+        private:
+            std::vector<AnimalPtr> m_animals;
+        };
+        ```
+
+    - Zoo.cpp
+
+        ```cpp
+        // Zoo.cpp
+        module zoo;
+
+        import <iostream>;
+
+        void Zoo::addAnimal(AnimalPtr animal)
+        {
+            m_animals.push_back(animal);
+        }
+
+        void Zoo::showAnimals() const
+        {
+            for (const auto& animal : m_animals)
+                std::cout << animal->who() << ' ' << animal->sound() << std::endl;
+        }
+
+        std::vector<Sheep*> Zoo::herd() const
+        {
+            std::vector<Sheep*> sheep;
+            for (auto animal : m_animals)
+            {
+                auto* casted{dynamic_cast<Sheep*>(animal.get())};
+                if (casted)
+                    sheep.push_back(casted);
+            }
+            return sheep;
+        }
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        How many animals in the zoo? 10
+        My name is Samuel. My weight is 5 lbs. Woof woff!! [dog]
+        My name is Lassie. My weight is 16 lbs. Woof woff!! [dog]
+        My name is Woolly Chops. My weight is 118 lbs. Baaaa!! [sheep]
+        My name is Woolly Killer. My weight is 133 lbs. Baaaa!! [sheep]
+        My name is Woolly Pete. My weight is 104 lbs. Baaaa!! [sheep]
+        My name is Eleanor. Mooooo!! [cow]
+        My name is Poochy. My weight is 104 lbs. Woof woff!! [dog]
+        My name is Shakey. Mooooo!! [cow]
+        My name is Woolly Chops. My weight is 105 lbs. Baaaa!! [sheep]
+        My name is Wellington. My weight is 26 lbs. Woof woff!! [dog]
+
+        Herding and shearing all sheep...
+        My name is Samuel. My weight is 5 lbs. Woof woff!! [dog]
+        My name is Lassie. My weight is 16 lbs. Woof woff!! [dog]
+        My name is Woolly Chops. My weight is 107 lbs. Baaaa!! [sheep]
+        My name is Woolly Killer. My weight is 120 lbs. Baaaa!! [sheep]
+        My name is Woolly Pete. My weight is 94 lbs. Baaaa!! [sheep]
+        My name is Eleanor. Mooooo!! [cow]
+        My name is Poochy. My weight is 104 lbs. Woof woff!! [dog]
+        My name is Shakey. Mooooo!! [cow]
+        My name is Woolly Chops. My weight is 95 lbs. Baaaa!! [sheep]
+        My name is Wellington. My weight is 26 lbs. Woof woff!! [dog]
+        ```
+
+        ---
