@@ -3172,4 +3172,183 @@
         ---
 
 6. 第6题
-    - 
+    - Exer15_06.cpp
+
+        ```cpp
+        // Exer15_06.cpp
+        /*************************第15章_练习_第6题********************\
+        以本章前面介绍抽象类时创建的Shape类和Circle类为基础。再从Shape类
+        派生一个Rectangle类，它有一个width成员和一个height成员。创建一个
+        函数perimeter()来计算图形的周长。定义一个main()函数，首先使用一定
+        数量的Shape填充一个多态vector<>(可以使用一个硬编码的Shape列表；
+        没必要随机生成这些Shape)。然后，输出这些Shape的总面积和总周长，
+        将所有Shape缩放1.5倍，然后再次输出这些总和。当然，读者应该没有
+        忘记本章前半部分介绍的内容，所以不要将所有的代码都放到main()中，
+        而应该定义合适的辅助函数。
+        提示：对于半径为r的圆形，周长(或圆周)的计算公式为2πr。
+        \*************************************************************/
+        import shapes;
+        import point;
+        import <iostream>;
+        import <vector>;
+
+        double calculateSumAreas(const std::vector<Shape*>& shapes);
+        double calculateSumPerimeters(const std::vector<Shape*>& shapes);
+        void printSums(const std::vector<Shape*>& shapes);
+
+        int main()
+        {
+            Circle c1{Point{1, 1}, 1};
+            Circle c2{Point{2, 2}, 2};
+            Circle c3{Point{3, 3}, 3};
+            Rectangle r1{{4, 5}, 4, 5};
+            Rectangle r2{{6, 7}, 6, 7};
+            Rectangle r3{{8, 9}, 8, 9};
+
+            std::vector<Shape*> shapes{&c1, &r1, &r2, &c2, &c3, &r3};
+
+            printSums(shapes);
+
+            for (auto* shape : shapes)
+                shape->scale(1.5);
+
+            std::cout << std::endl;
+            printSums(shapes);
+        }
+
+        double calculateSumAreas(const std::vector<Shape*>& shapes)
+        {
+            double sum{};
+            for (auto* shape : shapes)
+                sum += shape->area();
+            return sum;
+        }
+
+        double calculateSumPerimeters(const std::vector<Shape*>& shapes)
+        {
+            double sum{};
+            for (auto* shape : shapes)
+                sum += shape->perimeter();
+            return sum;
+        }
+
+        void printSums(const std::vector<Shape*>& shapes)
+        {
+            std::cout << "Sum of areas: " << calculateSumAreas(shapes) << std::endl;
+            std::cout << "Sum of perimeters: " << calculateSumPerimeters(shapes) << std::endl;
+        }
+        ```
+
+    - Point.cppm
+
+        ```cpp
+        // Point.cppm
+        export module point;
+
+        export class Point final
+        {
+        public:
+            Point(double x, double y) : m_x{x}, m_y{y} {}
+
+            double getX() const { return m_x; }
+            double getY() const { return m_y; }
+
+            void setX(double x) { m_x = x; }
+            void setY(double y) { m_y = y; }
+
+        private:
+            double m_x, m_y;
+        };
+        ```
+
+    - Shapes.cppm
+
+        ```cpp
+        // Shapes.cppm
+        export module shapes;
+
+        import point;
+        import <numbers>;
+
+        export class Shape
+        {
+        public:
+            Shape(const Point& position) : m_position{position} {}
+            virtual ~Shape() = default;
+
+            virtual double area() const       = 0;
+            virtual double perimeter() const  = 0;
+            virtual void scale(double factor) = 0;
+
+            virtual void move(const Point& position)
+            {
+                m_position = position;
+            }
+
+        private:
+            Point m_position;
+        };
+
+        export class Circle : public Shape
+        {
+        public:
+            Circle(const Point& center, double radius)
+                : Shape{center}, m_radius{radius} {}
+
+            double area() const override
+            {
+                return m_radius * m_radius * std::numbers::pi;
+            }
+            double perimeter() const override
+            {
+                return 2 * std::numbers::pi * m_radius;
+            }
+            void scale(double factor) override
+            {
+                m_radius *= factor;
+            }
+
+        private:
+            double m_radius;
+        };
+
+        export class Rectangle : public Shape
+        {
+        public:
+            Rectangle(const Point& center, double rectWidth, double rectHeight)
+                : Shape{center}, m_width{rectWidth}, m_height{rectHeight} {}
+
+            double area() const override
+            {
+                return m_width * m_height;
+            }
+
+            double perimeter() const override
+            {
+                return 2 * (m_width + m_height);
+            }
+
+            void scale(double factor) override
+            {
+                m_width *= factor;
+                m_height *= factor;
+            }
+
+        private:
+            double m_width, m_height;
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Sum of areas: 177.982 
+        Sum of perimeters: 115.699 
+                                                                    
+        Sum of areas: 400.46 
+        Sum of perimeters: 173.549 
+        ```
+
+        ---
