@@ -94,7 +94,8 @@
 
 ### 16.2.4 嵌套的try块
 
-- 在一个try块中可以嵌套另一个try块。每个try块都有自己的一组catch块来处理该try块中抛出的异常。try块的catch块只能处理该try块中抛出的异常，如图16-5所示  
+- 在一个try块中可以嵌套另一个try块。每个try块都有自己的一组catch块来处理该try块中抛出的异常。try块的catch块只能处理该try块中抛出的异常，
+如图16-5所示  
     ![图16-5 嵌套的try块](../Images/image16_5.drawio.png)
 
 ## 16.3 用类对象作为异常
@@ -102,3 +103,169 @@
 - 可以把任意类型的类对象作为抛出的异常
 - 通常要定义一个特殊的异常类来表示某种类型的问题
 - 案例Ex16_02
+    - Ex16_02.cpp
+
+        ```cpp
+        // Ex16_02.cpp
+        import troubles;
+        import <iostream>;
+
+        void trySomething(size_t i);
+
+        int main()
+        {
+            for (size_t i{}; i < 2; ++i)
+            {
+                try
+                {
+                    trySomething(i);
+                }
+                catch (const Trouble& t)
+                {
+                    std::cout << "Exception: " << t.what() << std::endl;
+                }
+            }
+        }
+
+        void trySomething(size_t i)
+        {
+            if (i == 0)
+                throw Trouble{};
+            else
+                throw Trouble{"Nobody knows the trouble I've seen..."};
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string_view>;
+        import <string>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem") 
+                : m_message{message} {}
+
+            std::string_view what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Exception: There's a problem 
+        Exception: Nobody knows the trouble I've seen... 
+        ```
+
+### 16.3.1 匹配catch处理程序和异常
+
+- 在匹配参数类型和抛出的异常类型时，出现下列情形就是匹配的：
+    - 参数类型与异常类型完全匹配，忽略const
+    - 参数类型是异常类的直接或间接基类，或是异常类的直接或间接基类的引用，忽略const
+    - 异常和参数都是指针，异常类型可以隐式转换为参数类型，忽略const
+- 如果为同一个类层次结构中的异常类型创建了几个处理程序，则最特殊的派生类类型排在第一，最一般的类类型排在最后
+- 派生类应该排在基类前面，否则派生类类型的处理程序永远不会执行
+- 案例Ex16_03
+    - Ex16_03.cpp
+
+        ```cpp
+        // Ex16_03.cpp
+        import troubles;
+        import <iostream>;
+
+        int main()
+        {
+            for (size_t i{}; i < 7; ++i)
+            {
+                try
+                {
+                    if (i == 3)
+                        throw Trouble{};
+                    else if (i == 5)
+                        throw MoreTrouble{};
+                    else if (i == 6)
+                        throw BigTrouble{};
+                }
+                catch (const BigTrouble& t)
+                {
+                    std::cout << "BigTrouble object caught: " << t.what() << std::endl;
+                }
+                catch (const MoreTrouble& t)
+                {
+                    std::cout << "MoreTrouble object caught: " << t.what() << std::endl;
+                }
+                catch (const Trouble& t)
+                {
+                    std::cout << "Trouble object caught: " << t.what() << std::endl;
+                }
+                std::cout << "End of the for loop (after the catch blocks) - i is " 
+                            << i << std::endl;
+            }
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string_view>;
+        import <string>;
+
+        export class Trouble
+        {
+        public:
+            Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+            virtual ~Trouble() = default;
+
+            virtual std::string_view what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public Trouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : Trouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0
+        End of the for loop (after the catch blocks) - i is 1
+        End of the for loop (after the catch blocks) - i is 2
+        Trouble object caught: There's a problem
+        End of the for loop (after the catch blocks) - i is 3
+        End of the for loop (after the catch blocks) - i is 4
+        MoreTrouble object caught: There's more trouble...
+        End of the for loop (after the catch blocks) - i is 5
+        BigTrouble object caught: Really big trouble...
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
