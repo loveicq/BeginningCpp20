@@ -269,3 +269,262 @@
         ```
 
         ---
+
+### 16.3.2 用基类处理程序捕获派生类异常
+
+- 派生类类型的异常会隐匿转换为基类类型以匹配catch处理程序的参数，所以用一个处理程序就可以捕获所有的异常
+- 案例Ex16_04
+    - Ex16_04.cpp
+
+        ```cpp
+        // Ex16_04.cpp
+        import troubles;
+        import <iostream>;
+
+        int main()
+        {
+            for (size_t i{}; i < 7; ++i)
+            {
+                try
+                {
+                    if (i == 3)
+                        throw Trouble{};
+                    else if (i == 5)
+                        throw MoreTrouble{};
+                    else if (i == 6)
+                        throw BigTrouble{};
+                }
+                catch (const Trouble& t)
+                {
+                    std::cout << "Trouble object caught: " << t.what() << std::endl;
+                }
+
+                std::cout << "End of the for loop (after the catch blocks) - i is " 
+                            << i << std::endl;
+            }
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+
+            virtual std::string_view what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public Trouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : Trouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0  
+        End of the for loop (after the catch blocks) - i is 1 
+        End of the for loop (after the catch blocks) - i is 2  
+        Trouble object caught: There's a problem   
+        End of the for loop (after the catch blocks) - i is 3  
+        End of the for loop (after the catch blocks) - i is 4 
+        Trouble object caught: There's more trouble... 
+        End of the for loop (after the catch blocks) - i is 5
+        Trouble object caught: Really big trouble...
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
+
+- 在按引用传递异常时，其动态类型保持不变。可以使用typeid()运算符获取和显示动态类型。注意typeid()运算符返回ytpe_info类的对象，调用其name()成员会返回类名
+    - 代码如下：
+
+        ```cpp
+        catch (const Trouble& t)
+        {
+            std::cout << typeid(t).name() << "object caught: " << t.what() << std::endl;
+        }
+        ```
+
+        以上代码运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0
+        End of the for loop (after the catch blocks) - i is 1
+        End of the for loop (after the catch blocks) - i is 2
+        class Trouble[troubles]object caught: There's a problem
+        End of the for loop (after the catch blocks) - i is 3
+        End of the for loop (after the catch blocks) - i is 4
+        class MoreTrouble[troubles]object caught: There's more trouble...
+        End of the for loop (after the catch blocks) - i is 5
+        class BigTrouble[troubles]object caught: Really big trouble...
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
+
+- 按值传递异常时，不会按引用被捕获。注意！！！一般不采用按值传递这种方式，因为：一是导致对象切片，失去多态性；二是导致拷贝开销
+    - 代码如下：
+
+        ```cpp
+        catch (Trouble t)
+        {
+            std::cout << typeid(t).name() << "object caught: " << t.what() << std::endl;
+        }
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0
+        End of the for loop (after the catch blocks) - i is 1
+        End of the for loop (after the catch blocks) - i is 2
+        class Trouble[troubles]object caught: There's a problem
+        End of the for loop (after the catch blocks) - i is 3
+        End of the for loop (after the catch blocks) - i is 4
+        class Trouble[troubles]object caught: There's more trouble...
+        End of the for loop (after the catch blocks) - i is 5
+        class Trouble[troubles]object caught: Really big trouble...
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
+- 关于异常的黄金规则是：总是按值抛出异常，按引用捕获异常(通常是const引用)。换句话说，不能抛出用new新创建的异常（而且肯定不能抛出局部对象的指针），也不应该按值捕获异常
+
+## 16.4 重新抛出异常
+
+- 使用只包含throw关键字的语句就可以重新抛出当前的异常，不是复制它
+    - `throw; //Rethrow the exception`
+- 在内层try块抛出的异常对象，可以在内层catch块中重新抛出，这样就可以在外层（前一级）的catch块中再次捕获并处理
+- 在内层try块中重新抛出异常并不能使该 异常由内层try块的其它处理程序捕获，如图16-6所示  
+    ![图16-6 重新抛出异常](../Images/image16_6.drawio.png)
+- 案例Ex16_05
+    - Ex16_05.cpp
+
+        ```cpp
+        // Ex16_05.cpp
+        import troubles;
+        import <iostream>;
+        import <typeinfo>;
+
+        int main()
+        {
+            for (size_t i{}; i < 7; ++i)
+            {
+                try
+                {
+                    try
+                    {
+                        if (i == 3)
+                            throw Trouble{};
+                        else if (i == 5)
+                            throw MoreTrouble{};
+                        else if (i == 6)
+                            throw BigTrouble{};
+                    }
+                    catch (const Trouble& t)
+                    {
+                        if (typeid(t) == typeid(Trouble))
+                            std::cout << "Trouble object caught in inner block: " 
+                                    << t.what() << std::endl;
+                        else
+                            throw;
+                    }
+                }
+                catch (const Trouble& t)
+                {
+                    std::cout << typeid(t).name() << " object caught in outer block: "
+                            << t.what() << std::endl;
+                }
+                std::cout << "End of the for loop (after the catch blocks) - i is "
+                             << i << std::endl;
+            }
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+
+            virtual std::string what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public Trouble
+        {
+        public:
+            BigTrouble(std::string_view str = "Really the big trouble...")
+                : Trouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0 
+        End of the for loop (after the catch blocks) - i is 1 
+        End of the for loop (after the catch blocks) - i is 2  
+        Trouble object caught in inner block: There's a problem 
+        End of the for loop (after the catch blocks) - i is 3 
+        End of the for loop (after the catch blocks) - i is 4 
+        class MoreTrouble[troubles] object caught in outer block: There's more trouble... 
+        End of the for loop (after the catch blocks) - i is 5 
+        class BigTrouble[troubles] object caught in outer block: Really the big trouble...
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
