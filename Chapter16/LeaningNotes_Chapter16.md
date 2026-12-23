@@ -528,3 +528,122 @@
         ```
 
         ---
+- 上例的内层try块的处理程序的throw语句不能写成下面这样：
+    - `throw t;`，这样写会导致对象切片，输出时就是Trouble基类子对象了
+- 应总是按值抛出异常，按引用捕获异常，使用throw语句重新抛出异常
+
+## 16.5 未处理的异常
+
+- 如果抛出的异常没有被直接或间接捕获，那么程序会立即结束，不会调用对象的析构函数。程序会立即崩溃
+- 如果异常未被捕获，就会调用标准库函数std::terminate()(在`<exception>`模块中声明)，而该函数在默认情况下会调用std::abort()
+(在`<cstdlib>`模块中声明)，或者终止程序。如图16-7所示：  
+    ![图16-7 未捕获的异常](../Images/image16_7.drawio.png)
+- 未捕获异常最正确的方式是结束程序，而不是通过其它手段继续执行，因为会导致更多、可能更严重的错误，而且难以调试发现
+
+## 16.6 捕获所有的异常
+
+- 对于catch块，可将省略号(...)用作参数说明 ，表示该块处理所有的异常
+- 案例Ex16_06
+    - Ex16_06.cpp
+
+        ```cpp
+        // Ex16_06.cpp
+        import troubles;
+        import <iostream>;
+        import <typeinfo>;
+
+        int main()
+        {
+            for (size_t i{}; i < 7; ++i)
+            {
+                try
+                {
+                    try
+                    {
+                        if (i == 3)
+                            throw Trouble{};
+                        else if (i == 5)
+                            throw MoreTrouble{};
+                        else if (i == 6)
+                            throw BigTrouble{};
+                    }
+                    catch (const BigTrouble& bt)
+                    {
+                        std::cout << "Oh dear, big trouble. Let's handle it here and now."
+                                    << std::endl;
+                    }
+                    catch (...)
+                    {
+                        std::cout << "We caught something else! Let's rethrow it. " << std::endl;
+                        throw;
+                    }
+                }
+                catch (const Trouble& t)
+                {
+                    std::cout << typeid(t).name() << " object caught in outer block: "
+                            << t.what() << std::endl;
+                }
+                std::cout << "End of the for loop (after the catch blocks) - i is " 
+                            << i << std::endl;
+            }
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Trouble.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+
+            virtual std::string what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public MoreTrouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : MoreTrouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        End of the for loop (after the catch blocks) - i is 0
+        End of the for loop (after the catch blocks) - i is 1 
+        End of the for loop (after the catch blocks) - i is 2  
+        We caught something else! Let's rethrow it.  
+        class Trouble object caught in outer block: There's a problem  
+        End of the for loop (after the catch blocks) - i is 3  
+        End of the for loop (after the catch blocks) - i is 4  
+        We caught something else! Let's rethrow it. 
+        class MoreTrouble object caught in outer block: There's more trouble...
+        End of the for loop (after the catch blocks) - i is 5
+        Oh dear, big trouble. Let's handle it here and now.
+        End of the for loop (after the catch blocks) - i is 6
+        ```
+
+        ---
