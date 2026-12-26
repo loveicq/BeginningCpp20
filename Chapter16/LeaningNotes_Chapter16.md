@@ -685,5 +685,206 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
 - 从C++11开始，析构函数基本上被隐式声明为noexcept
 - 通过显式添加noexcept(false)，可以定义能够抛出异常的析构函数，但是一般来说不应该这么做。绝对不要让异常离开析构函数
 
-## 16.8 异常和资源泄漏
+## 16.8 异常和资源泄漏（RAII）
 
+- 有时候看起来健壮运行的程序仍可能隐藏着缺陷，如案例Ex16_07
+    - Ex16_07.cpp
+
+        ```cpp
+        // Ex16_07.cpp
+        import troubles;
+        import <iostream>;
+        #include <cmath>
+
+        double computeValue(size_t x);
+        double* computeValues(size_t howMany);
+
+        int main()
+        {
+            try
+            {
+                double* values{computeValues(10'000)};
+                delete[] values;
+            }
+            catch (const Trouble&)
+            {
+                std::cout << "No worries:I've caught it!" << std::endl;
+            }
+        }
+
+        double computeValue(size_t x)
+        {
+            if (x < 100)
+                return std::sqrt(x);
+            else
+                throw Trouble{"The trouble with trouble is, it starts out as fun!"};
+        }
+
+        double* computeValues(size_t howMany)
+        {
+            double* values{new double[howMany]};
+            for (size_t i{}; i < howMany; ++i)
+                values[i] = computeValue(i);
+            return values;
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+
+            virtual std::string what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public MoreTrouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : MoreTrouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        No worries:I've caught it!  
+        ```
+
+        ---
+
+- 上面程序因为在执行computeValues()的过程抛出了异常，values数组并没有返回给main()，因此，这个数组的内存最后并没有被delete，而是泄漏了！修正后的程序如案例Ex16_07A
+    - Ex16_07A.cpp
+
+        ```cpp
+        // Ex16_07A.cpp
+        import troubles;
+        import <iostream>;
+        #include <cmath>
+
+        double computeValue(size_t x);
+        double* computeValues(size_t howMany);
+
+        int main()
+        {
+            try
+            {
+                double* values{computeValues(10'000)};
+                delete[] values;
+            }
+            catch (const Trouble&)
+            {
+                std::cout << "No worries: I've caught it!" << std::endl;
+            }
+        }
+
+        double computeValue(size_t x)
+        {
+            if (x < 100)
+                return std::sqrt(x);
+            else
+                throw Trouble{"The trouble with trouble is, it starts out as fun!"};
+        }
+
+        double* computeValues(size_t howMany)
+        {
+            double* values{new double[howMany]};
+            try
+            {
+                for (size_t i{}; i < howMany; ++i)
+                    values[i] = computeValue(i);
+                return values;
+            }
+            catch (const Trouble&)
+            {
+                std::cout << "I sense trouble...Freeing memory..." << std::endl;
+                delete[] values;
+                throw;
+            }
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+            virtual std::string_view what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public MoreTrouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : MoreTrouble{str} {}
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        I sense trouble...Freeing memory...
+        No worries: I've caught it! 
+        ```
+
+        ---
+- 上例程序复杂，使用RAII类是一种更好的方法，见下面章节
+
+### 16.8.1 资源获取即初始化
+
+- RAII是现代C++语言的特征之一，代表“资源获取即初始化”（Resource Acquisition Is Initialization）
+- 每次获取资源时，都应当通过初始化一个对象来获取，包含堆内存、文件句柄和网络连接等。根据RAII，每个这样的资源都应该由一个对象管理，该对象要么在栈上分配，要么是一个成员变量
+- 避免资源泄漏的技巧是，默认情况下，对象的析构函数确保资源总是会被释放
+- 案例Ex16_07B
+    - Ex16_07B.cpp
+
+```cpp
+
+```
