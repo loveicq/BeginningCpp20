@@ -9,6 +9,7 @@ mindmap/
 logs/
 MyCpp20Modules/
 .vs/
+build-debug/
 # ==========================================
 # Visual Studio 相关（不提交到仓库）
 # ==========================================
@@ -46,6 +47,7 @@ CMakeFiles/
 CMakeCache.txt
 *.cmake
 Makefile
+build-Debug/
 
 # ==========================================
 # 模块编译生成的缓存文件（注意：不忽略 .cppm 源文件）
@@ -83,3 +85,4 @@ Thumbs.db
 # ==========================================
 *.bat
 .vscode/settings.json
+build.sh
