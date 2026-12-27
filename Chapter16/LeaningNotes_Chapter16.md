@@ -885,6 +885,160 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
 - 案例Ex16_07B
     - Ex16_07B.cpp
 
-```cpp
+        ```cpp
+        // Ex16_07B.cpp
+        import troubles;
+        import raii;
+        import <iostream>;
+        #include <cmath>
 
-```
+        double computeValue(size_t x);
+        double* computeValues(size_t howMany);
+
+        int main()
+        {
+            try
+            {
+                double* values{computeValues(10'000)};
+                delete[] values;
+            }
+            catch (const Trouble&)
+            {
+                std::cout << "No worries: I've caught it!" << std::endl;
+            }
+        }
+
+        double computeValue(size_t x)
+        {
+            if (x < 100)
+                return std::sqrt(x);
+            else
+                throw Trouble{"The trouble with trouble is, it starts out as fun!"};
+        }
+
+        double* computeValues(size_t howMany)
+        {
+            DoubleArrayRAII values{howMany};
+            for (size_t i{}; i < howMany; ++i)
+                values[i] = computeValue(i);
+            return values.release();
+        }
+        ```
+
+    - Troubles.cppm
+
+        ```cpp
+        // Troubles.cppm
+        export module troubles;
+
+        import <string>;
+        import <string_view>;
+
+        export class Trouble
+        {
+        public:
+            explicit Trouble(std ::string_view message = "There's a problem")
+                : m_message{message} {}
+
+            virtual ~Trouble() = default;
+
+            virtual std::string_view what() const { return m_message; }
+
+        private:
+            std::string m_message;
+        };
+
+        export class MoreTrouble : public Trouble
+        {
+        public:
+            explicit MoreTrouble(std::string_view str = "There's more trouble...")
+                : Trouble{str} {}
+        };
+
+        export class BigTrouble : public MoreTrouble
+        {
+        public:
+            explicit BigTrouble(std::string_view str = "Really big trouble...")
+                : MoreTrouble{str} {}
+        };
+        ```
+
+    - DoubleArrayRAII.cppm
+
+        ```cpp
+        // DoubleArrayRAII.cppm
+        export module raii;
+
+        import <iostream>;
+
+        export class DoubleArrayRAII
+        {
+        public:
+            DoubleArrayRAII(size_t size) : m_resource{new double[size]} {}
+            ~DoubleArrayRAII()
+            {
+                std::cout << "Freeing memory..." << std::endl;
+                delete[] m_resource;
+            }
+
+            DoubleArrayRAII(const DoubleArrayRAII&)            = delete;
+            DoubleArrayRAII& operator=(const DoubleArrayRAII&) = delete;
+
+            double& operator[](size_t index) noexcept { return m_resource[index]; }
+            const double& operator[](size_t index) const noexcept 
+            { 
+                return m_resource[index]; 
+            }
+
+            double* get() const noexcept { return m_resource; }
+
+            double* release() noexcept
+            {
+                double* result = m_resource;
+                m_resource     = nullptr;
+                return result;
+            }
+
+        private:
+            double* m_resource;
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Freeing memory...
+        No worries: I've caught it! 
+        ```
+
+        ---
+
+- 【对比三种写法的本质差异】
+    - Ex16_07（裸指针）：异常跳过 delete[]，内存泄漏
+    - Ex16_07A（try/catch 手动清理）：能正确清理，但代码繁琐、易漏写
+    - Ex16_07B（RAII类）：清理交给析构函数，异常时自动执行，最简洁可靠
+- 【DoubleArrayRAII 逐行解析】
+    - 构造函数 `DoubleArrayRAII(size_t size) : m_resource{new double[size]}`：获取资源 = 初始化对象，
+    这正是 RAII（Resource Acquisition Is Initialization）名字的由来
+    - 析构函数 `~DoubleArrayRAII()`：打印 "Freeing memory..." 并 `delete[] m_resource`。这是 RAII 的灵魂——对象离开作用域（含异常栈展开）时，析构函数一定会被调用
+    - `= delete` 拷贝构造/拷贝赋值：防止两个对象指向同一块内存，避免析构时二次 delete 导致崩溃（独占语义）
+    - `operator[]`：让对象像真数组一样用 `values[i] = ...`
+    - `get()`：返回裸指针但不放弃所有权（内存仍由对象负责释放）
+    - `release()`：放弃所有权，返回裸指针并把 m_resource 置空 nullptr（防止析构时重复释放同一块内存）
+- 【异常路径执行流程】
+    1. computeValues 内 i==100 时 computeValue 抛 Trouble
+    2. 异常向上传播，C++ 进行栈展开（stack unwinding）
+    3. 离开 computeValues 前，局部对象 values 被析构 -> ~DoubleArrayRAII() 自动执行 delete[]
+    4. 内存被干净释放，异常继续飞到 main 的 catch，输出 "No worries: I've caught it!"
+- 【RAII 核心要点】
+    - RAII一般都通过类实现：构造 = 获取资源，析构 = 释放资源
+    - 利用 C++ "局部对象离开作用域必析构" 的语言保证
+    - 即使抛异常导致栈展开，析构函数也会执行 -> 杜绝资源泄漏
+    - 适用资源：堆内存、文件句柄、锁、网络连接等
+- 【标准库现成的 RAII 工具】（理解 DoubleArrayRAII 即理解了它们的原理）
+    - std::unique_ptr`<T>`：独占式智能指针（本示例 DoubleArrayRAII 的通用版）
+    - std::shared_ptr`<T>`：共享式智能指针
+    - std::fstream：文件 RAII（离开作用域自动关闭文件）
+    - std::lock_guard / std::unique_lock：锁 RAII（离开作用域自动解锁）
