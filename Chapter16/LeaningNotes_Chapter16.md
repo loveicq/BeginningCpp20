@@ -1042,3 +1042,175 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
     - std::shared_ptr`<T>`：共享式智能指针
     - std::fstream：文件 RAII（离开作用域自动关闭文件）
     - std::lock_guard / std::unique_lock：锁 RAII（离开作用域自动解锁）
+
+### 16.8.2 用于动态内存的标准RAII类
+
+- 在管理应用程序特定的资源的过程中，几乎都会创建一个RAII类
+- 有一些标准库类型能够执行RAII类相同的工作
+    - `std::unique_ptr<T[]>`类型（包含在`<memory>`模块中）
+    - 还可以使用`std::vector<>`
+- 所有动态内存都应该由一个RAII对象管理
+
+## 16.9 标准库异常
+
+- 标准库中定义了几个异常类型，它们都派生自std::exception类（在`<exception>`模块中定义），并且都在std名称空间中定义
+- 标准异常类的层次结构如图16-8所示  
+    ![图16-8 标准异常类以及定义它们的模块](../Images/image16_8.drawio.png)
+- 许多标准异常类型属于两个类别，每个类别由一个派生自exception的基类标识。这两个基类分别是logic_error和runtime_error，定义在`<stdexcept>`模块中
+    - 将logic_error作为基类的类别是由程序逻辑缺陷导致的异常，至少在原则上可在程序执行前发现导致抛出这些异常的错误
+    - 另一类异常类型派生自runtime_error，对应的错误一般依赖于数据，只能在运行时检测到
+- 常见异常类型
+    - 当使用无效索引（即位于有效索引范围[0,size-1]之外的索引）访问类似数组的数据结构时，会发生std::out_of_range异常
+    - 当传递一个无效的格式字符串时，std::format()会抛出std::format_error
+    - 当对多态类型的已被解引用的指针应用typeid()运算符时，将抛出std::bad_typeid异常
+    - 如果不能将expr强制转换为T&，dynamic_cast`<T&>`(expr)将抛出std::bad_cast异常
+    - 对不包含值的std::optional<>对象调用value()成员将抛出bad_optional_access异常
+    - std::bad_alloc异常（或派生于bad_alloc的其他异常）可以由运算符new和new[]抛出
+
+### 16.9.1 异常类的定义
+
+- 所有标准异常类都以std::exception为基类，所以应理解这个类包括哪些成员
+
+    ```cpp
+    namespace std
+    {
+        class exception
+        {
+        public:
+            exception() noexcept;
+            exception(const exception&) noexcept;
+            exception& operator=(const exception&) noexcept;
+            virtual ~exception();
+            virtual const char* what() const noexcept; 
+        };
+    }
+    ```
+
+- 带有基类参数的catch块匹配任意派生类异常，所以使用exception&类型的参数可以捕获任意标准异常
+
+    ```cpp
+    int main()
+    {
+        try
+        {
+            ...
+        }
+        catch (const std::exception& ex)
+        {
+            std::cerr << typeid(ex).name() << " caught in main: " << ex.what() << std::endl;
+            return 1;
+        }
+    }
+    ```
+
+### 16.9.2 使用标准异常
+
+- **1.直接抛出标准异常**
+
+    ```cpp
+    Box::Box(double length, double width, double height)
+        : m_length{length}, m_width{width}, m_height{height}
+    {
+        if(length <= 0.0 || width <= 0.0 || height <= 0.0)
+            throw std::out_of_range("Zero or negative Box dimension.");
+    }
+    ```
+
+- **2.派生自己的异常类**
+
+    ```cpp
+    class Trouble : public std::exception
+    {
+    public:
+        explicit Trouble(std::string_view message = "There's a problem");
+        const char* what() const noexcept override;
+
+    private:
+        std::string m_message;
+    };
+    ```
+
+- 案例Ex16_09
+    - Ex16_09
+
+        ```cpp
+        // Ex16_09.cpp
+        import box;
+        import <iostream>;
+        import <exception>;
+
+        int main()
+        {
+            try
+            {
+                Box box1{1.0, 2.0, 3.0};
+                std::cout << "box1 volume is " << box1.volume() << std::endl;
+                Box box2{1.0, -2.0, 3.0};
+                std::cout << "box2 volume is " << box2.volume() << std::endl;
+            }
+            catch (const std::exception& ex)
+            {
+                std::cout << "Exception caught in main(): " << ex.what() << std::endl;
+            }
+        }
+        ```
+
+    - Dimension_error.cppm
+
+        ```cpp
+        // Dimension_error.cppm
+        export module dimension_error;
+
+        import <stdexcept>;
+        import <string>;
+
+        export class DimensionError : public std::out_of_range
+        {
+        public:
+            explicit DimensionError(double value)
+                : std::out_of_range{"Zero or negative dimension: " + std::to_string(value)}, m_value{value} {}
+
+            double getValue() const noexcept { return m_value; }
+
+        private:
+            double m_value;
+        };
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module box;
+
+        import <algorithm>;
+        import dimension_error;
+
+        export class Box
+        {
+        public:
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height}
+            {
+                if (length <= 0.0 || width <= 0.0 || height <= 0.0)
+                    throw DimensionError{std::min({length, width, height})};
+            }
+
+            double volume() const { return m_length * m_width * m_height; }
+
+        private:
+            double m_length{1.0}, m_width{1.0}, m_height{1.0};
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        box1 volume is 6 
+        Exception caught in main(): Zero or negative dimension: -2.000000  
+        ```
+
+        ---
+- 当抛出异常时，总是抛出对象而不是基本类型，并且这些对象的类型总是应该直接或间接派生于std::exception
