@@ -1168,7 +1168,8 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
         {
         public:
             explicit DimensionError(double value)
-                : std::out_of_range{"Zero or negative dimension: " + std::to_string(value)}, m_value{value} {}
+                : std::out_of_range{"Zero or negative dimension: " 
+                    + std::to_string(value)}, m_value{value} {}
 
             double getValue() const noexcept { return m_value; }
 
@@ -1231,3 +1232,89 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
 - 函数的 noexcept 限定符表示，该函数不抛出异常。如果 noexcept 函数抛出了一个异常，但是自己没有捕获，就会调用 std::terminate()。
 - 即使析构函数没有显式指定 noexcept 限定符，编译器也总是会生成一个。这意味着绝不允许异常离开析构函数，否则将触发 std::terminate()。
 - 标准库在 `<stdexcept>` 模板中定义了一组标准异常类型，它们派生自 `<exception>` 模块中定义的 std::exception 类。
+
+## 16.1 练习
+
+1. 第1题
+
+    - Exer16_01.cpp
+
+        ```cpp
+        // Exer16_01.cpp
+        /*************************第16章_练习_第1题************************\
+        从std::exception类中派生自己的异常类CruveBall，表示一个随机错误，再编写
+        一个函数，有大约25%的概率抛出这个异常。一种方式是生成一个介于0（包含在内）
+        和100（不包含在内）之间的随机数，如果该数小于25，就抛出该异常。定义函数
+        main()，调用这个函数1000次，记录并显示异常被抛出的次数。当然，如果一切
+        顺利，这个数字应该在250左右浮动。
+        \*****************************************************************/
+        import <iostream>;
+        import <random>;
+        import <functional>;
+        import curveball;
+
+        void throwCurveballSometimes();
+
+        int main()
+        {
+            size_t number{1000};
+            size_t exceptionCount{};
+
+            for (size_t i{}; i < number; ++i)
+            {
+                try
+                {
+                    throwCurveballSometimes();
+                }
+                catch (const CurveBall&)
+                {
+                    exceptionCount++;
+                }
+            }
+
+            std::cout << "Curveball exception thrown " << exceptionCount << " times out of "
+                    << number << ".\n";
+        }
+
+        auto createUniformPseudoRandomNumberGenerator(double min, double max)
+        {
+            std::random_device seeder;
+            std::default_random_engine generator{seeder()};
+            std::uniform_real_distribution distribution{min, max};
+            return std::bind(distribution, generator);
+        }
+        void throwCurveballSometimes()
+        {
+            static auto random{createUniformPseudoRandomNumberGenerator(0, 100)};
+            if (random() < 25)
+                throw CurveBall{};
+        }
+        ```
+
+    - CurveBall.cppm
+
+        ```cpp
+        // Curveball.cppm
+        export module curveball;
+
+        import <exception>;
+
+        export class CurveBall : public std::exception
+        {
+        public:
+            const char* what() const noexcept override
+            {
+                return "Curveball exception";
+            }
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Curveball exception thrown 245 times out of 1000.
+        ```
+
+        ---
