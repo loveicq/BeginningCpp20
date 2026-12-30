@@ -1272,8 +1272,8 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
                 }
             }
 
-            std::cout << "Curveball exception thrown " << exceptionCount << " times out of "
-                    << number << ".\n";
+            std::cout << "Curveball exception thrown " << exceptionCount 
+                        << " times out of "<< number << ".\n";
         }
 
         auto createUniformPseudoRandomNumberGenerator(double min, double max)
@@ -1315,6 +1315,134 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
 
         ```cpp
         Curveball exception thrown 245 times out of 1000.
+        ```
+
+        ---
+
+2. 第2题
+
+    - Exer16_02.cpp
+
+        ```cpp
+        // Exer16_02.cpp
+        /*************************第16章_练习_第2题************************\
+        定义另一个异常类TooManyExceptions。在第1题中，当捕获的异常次数超过10次
+        时，就从CurveBall异常的catch块中抛出这种类型的异常。观察如果没有捕获异
+        常，会发生什么。
+        \*****************************************************************/
+        import curveball;
+        import too_many_exception;
+        import <iostream>;
+        import <random>;
+        import <functional>;
+
+        void throwCurveballSometimes();
+
+        int main()
+        {
+            size_t number{1000};
+            size_t exceptionCount{};
+            const size_t maxExceptions{10};
+
+            for (size_t i{}; i < number; ++i)
+            {
+                try
+                {
+                    throwCurveballSometimes();
+                }
+                catch (CurveBall& e)
+                {
+                    std::cout << e.what() << std::endl;
+
+                    if (++exceptionCount > maxExceptions)
+                        throw TooManyExceptions{maxExceptions};
+                }
+            }
+        }
+
+        auto createUniformPseudoRandomBooleanGenerator(double probabilityOfTrue)
+        {
+            std::random_device seeder;
+            std::default_random_engine generator{seeder()};
+            std::bernoulli_distribution distribution{probabilityOfTrue};
+            return std::bind(distribution, generator);
+        }
+
+        void throwCurveballSometimes()
+        {
+            static auto random{createUniformPseudoRandomBooleanGenerator(0.25)};
+            if (random())
+                throw CurveBall{};
+        }
+        ```
+
+    - CurveBall.cppm
+
+        ```cpp
+        // CurveBall.cppm
+        export module curveball;
+
+        import <exception>;
+
+        export class CurveBall : public std::exception
+        {
+        public:
+            const char* what() const noexcept override
+            {
+                return "Curveball exception";
+            }
+        };
+        ```
+
+    - TooManyExceptions.cppm
+
+        ```cpp
+        // TooManyExceptions.cppm
+        export module too_many_exception;
+
+        import <exception>;
+        import <string>;
+
+        export class TooManyExceptions : public std::exception
+        {
+        public:
+            explicit TooManyExceptions(size_t howMany)
+                : m_howMany{howMany}, m_message{"Too many exceptions occurred: "
+                    + std::to_string(m_howMany)} {}
+
+            const char* what() const noexcept override
+            {
+                return m_message.c_str();
+            }
+
+            size_t howMany() const noexcept
+            {
+                return m_howMany;
+            }
+
+        private:
+            std::string m_message;
+            size_t m_howMany{};
+        };
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        Curveball exception 
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        Curveball exception
+        弹窗报错:"abort() has been called"
         ```
 
         ---
