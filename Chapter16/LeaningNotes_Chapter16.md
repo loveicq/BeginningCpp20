@@ -1450,6 +1450,335 @@ C++程序将视其为不可恢复的错误，并且调用std::terminate()
 3. 第3题
     - Exer16_03.cpp
 
-```cpp
+        ```cpp
+        // Exer16_03.cpp
+        /*************************第16章_练习_第3题************************\
+        还记得第12章的Ex12_11中的难道吗？在该例的Truckload类中，我们面临的一个
+        挑战是定义一个数组下标运算符(operator[])，使其返回一个Box&引用。问题在于
+        ，即使提供给函数的索引越界，我们也必须返回一个Box&引用。当时的方法是“创造”
+        一个特殊的null对象，但我们已经知道这种方法有着严重的缺陷。现在我们已经学习
+        了异常，应该能够彻底修复这个函数了。选择一个合适的标准库异常类型，用来恰当
+        地重新实现Ex12_11中的Truckload::operator[]()。编写一个小程序来测试这个
+        新运算符的行为。
+        \*****************************************************************/
+        import <iostream>;
+        import <memory>;
+        import truckload;
+        import box.random;
 
-```
+        int main()
+        {
+            Truckload load;
+            const size_t boxCount{20};
+
+            for (size_t i{}; i < boxCount; ++i)
+                load.addBox(randomSharedBox());
+
+            try
+            {
+                std::cout << "The truckload contains the following boxes: " << std::endl;
+                for (size_t i{}; i < 100; ++i)
+                    std::cout << *load[i] << std::endl;
+            }
+            catch (const std::exception& caughtException)
+            {
+                std::cerr << "Oops: " << caughtException.what() << std::endl;
+            }
+        }
+        ```
+
+    - Box.cppm
+
+        ```cpp
+        // Box.cppm
+        export module box;
+
+        import <format>;
+        import <ostream>;
+
+        export class Box
+        {
+        public:
+            Box() = default;
+            Box(double length, double width, double height)
+                : m_length{length}, m_width{width}, m_height{height} {}
+
+            double volume() const
+            {
+                return m_length * m_width * m_height;
+            }
+
+            friend std::ostream& operator<<(std::ostream& out, const Box& box)
+            {
+                return out << std::format("Box({:.1f},{:.1f},{:.1f})", box.m_length
+                            , box.m_width, box.m_height);
+            }
+
+        private:
+            double m_length{1.0}, m_width{1.0}, m_height{1.0};
+        };
+        ```
+
+    - RandomBoxes.cppm
+
+        ```cpp
+        // RandomBoxes.cppm
+        export module box.random;
+
+        import box;
+        import <random>;
+        import <functional>;
+        import <memory>;
+
+        auto createUniformPseudoRandomNumberGenerator(double max)
+        {
+            std::random_device seeder;
+            std::default_random_engine generator{seeder()};
+            std::uniform_real_distribution distribution{0.0, max};
+            return std::bind(distribution, generator);
+        }
+
+        export Box randomBox()
+        {
+            const int dimLimit{100};
+            static auto random{createUniformPseudoRandomNumberGenerator(dimLimit)};
+            return Box{random(), random(), random()};
+        }
+
+        export auto randomSharedBox()
+        {
+            return std::make_shared<Box>(randomBox());
+        }
+
+        ```
+
+    - Truckload.cppm
+
+        ```cpp
+        // Truckload.cppm
+        export module truckload;
+        import box;
+
+        import <memory>;
+        import <vector>;
+        import <ostream>;
+
+        export using SharedBox = std::shared_ptr<Box>;
+
+        export class Truckload
+        {
+        public:
+            Truckload() = default;
+
+            Truckload(SharedBox box);
+            Truckload(const std::vector<SharedBox>& boxes);
+            Truckload(const Truckload& src);
+            Truckload& operator=(const Truckload& other);
+
+            ~Truckload();
+
+            class Iterator;
+
+            Iterator getIterator() const;
+
+            void addBox(SharedBox box);
+            bool removeBox(SharedBox box);
+
+            SharedBox& operator[](size_t index) const;
+
+        private:
+            class Package;
+
+            Package* m_head{};
+            Package* m_tail{};
+        };
+        ```
+
+    - Truckload.cpp
+
+        ```cpp
+        // Truckload.cpp
+        module truckload;
+
+        import <iostream>;
+        import <stdexcept>;
+        import <string>;
+
+        class Truckload::Package
+        {
+        public:
+            SharedBox m_box;
+            Package* m_next;
+
+            Package(SharedBox box) : m_box{box}, m_next{nullptr} {}
+            ~Package() { delete m_next; }
+        };
+
+        class Truckload::Iterator
+        {
+        public:
+            Iterator(Package* head) : m_head{head}, m_current{nullptr} {}
+
+            SharedBox getFirstBox();
+            SharedBox getNextBox();
+
+        private:
+            Package* m_head;
+            Package* m_current;
+        };
+
+        Truckload::Truckload(SharedBox box)
+        {
+            m_head = m_tail = new Package{box};
+        }
+
+        Truckload::Truckload(const std::vector<SharedBox>& boxes)
+        {
+            for (const auto& box : boxes)
+                addBox(box);
+        }
+
+        Truckload::Truckload(const Truckload& src)
+        {
+            for (Package* package{src.m_head}; package; package = package->m_next)
+                addBox(package->m_box);
+        }
+
+        Truckload& Truckload::operator=(const Truckload& other)
+        {
+            if (&other != this)
+            {
+                delete m_head;
+                m_head = m_tail = nullptr;
+
+                for (Package* package{other.m_head}; package; package = package->m_next)
+                    addBox(package->m_box);
+            }
+
+            return *this;
+        }
+
+        Truckload::~Truckload()
+        {
+            delete m_head;
+        }
+
+        Truckload::Iterator Truckload::getIterator() const { return Iterator{m_head}; }
+
+        SharedBox Truckload::Iterator::getFirstBox()
+        {
+            m_current = m_head;
+            return m_current ? m_current->m_box : nullptr;
+        }
+
+        SharedBox Truckload::Iterator::getNextBox()
+        {
+            if (!m_current)
+                return getFirstBox();
+
+            m_current = m_current->m_next;
+
+            return m_current ? m_current->m_box : nullptr;
+        }
+
+        void Truckload::addBox(SharedBox box)
+        {
+            auto package{new Package{box}};
+
+            if (m_tail)
+                m_tail->m_next = package;
+            else
+                m_head = package;
+
+            m_tail = package;
+        }
+
+        bool Truckload::removeBox(SharedBox boxToRemove)
+        {
+            Package* previous{nullptr};
+            Package* current{m_head};
+
+            while (current)
+            {
+                if (current->m_box == boxToRemove)
+                {
+                    if (previous)
+                        previous->m_next = current->m_next;
+
+                    if (current == m_head)
+                        m_head = current->m_next;
+
+                    if (current == m_tail)
+                        m_tail = previous;
+
+                    current->m_next = nullptr;
+                    delete current;
+
+                    return true;
+                }
+
+                previous = current;
+                current  = current->m_next;
+            }
+
+            return false;
+        }
+
+        SharedBox& Truckload::operator[](size_t index) const
+        {
+            size_t count{};
+            for (Package* package{m_head}; package; package = package->m_next)
+            {
+                if (count++ == index)
+                    return package->m_box;
+            }
+
+            throw std::out_of_range{"Index too large: " + std::to_string(index)};
+        }
+
+        std::ostream& operator<<(std::ostream& stream, const Truckload& load)
+        {
+            size_t count{};
+            auto iterator{load.getIterator()};
+            for (auto box{iterator.getFirstBox()}; box; box = iterator.getNextBox())
+            {
+                std::cout << *box << ' ';
+                if (!(++count % 4))
+                    std::cout << std::endl;
+            }
+            if (count % 4)
+                std::cout << std::endl;
+            return stream;
+        }
+        ```
+
+        以上程序运行结果如下：
+
+        ---
+
+        ```cpp
+        The truckload contains the following boxes: 
+        Box(51.2,35.1,72.6)
+        Box(96.9,11.9,85.4)
+        Box(33.8,0.1,75.6)
+        Box(33.0,61.0,67.9)
+        Box(36.4,23.5,78.9)
+        Box(75.5,92.3,24.0)
+        Box(82.2,88.2,39.1)
+        Box(6.5,61.8,16.8)
+        Box(28.9,97.6,89.8)
+        Box(37.4,13.1,92.6)
+        Box(60.3,3.9,26.9)
+        Box(19.0,65.3,84.6)
+        Box(49.1,27.0,84.1)
+        Box(30.2,74.1,27.1)
+        Box(36.1,45.5,97.5)
+        Box(92.5,6.3,77.2)
+        Box(28.2,22.7,16.6)
+        Box(81.9,72.9,42.0)
+        Box(45.8,55.3,27.0)
+        Box(80.4,70.2,34.0)
+        Oops: Index too large: 20
+        ```
+
+        ---

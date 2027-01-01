@@ -1,4 +1,4 @@
-//Exer16_03.cpp
+﻿// Exer16_03.cpp
 /*************************第16章_练习_第3题************************\
 还记得第12章的Ex12_11中的难道吗？在该例的Truckload类中，我们面临的一个
 挑战是定义一个数组下标运算符(operator[])，使其返回一个Box&引用。问题在于
@@ -8,3 +8,27 @@
 地重新实现Ex12_11中的Truckload::operator[]()。编写一个小程序来测试这个
 新运算符的行为。
 \*****************************************************************/
+import <iostream>;
+import <memory>;
+import truckload;
+import box.random;
+
+int main()
+{
+    Truckload load;
+    const size_t boxCount{20};
+
+    for (size_t i{}; i < boxCount; ++i)
+        load.addBox(randomSharedBox());
+
+    try
+    {
+        std::cout << "The truckload contains the following boxes: " << std::endl;
+        for (size_t i{}; i < 100; ++i)
+            std::cout << *load[i] << std::endl;
+    }
+    catch (const std::exception& caughtException)
+    {
+        std::cerr << "Oops: " << caughtException.what() << std::endl;
+    }
+}

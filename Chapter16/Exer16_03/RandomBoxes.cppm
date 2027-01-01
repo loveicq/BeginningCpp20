@@ -11,7 +11,7 @@ auto createUniformPseudoRandomNumberGenerator(double max)
     std::random_device seeder;
     std::default_random_engine generator{seeder()};
     std::uniform_real_distribution distribution{0.0, max};
-    std::bind(distribution, generator);
+    return std::bind(distribution, generator);
 }
 
 export Box randomBox()
